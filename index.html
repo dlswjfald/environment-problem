@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI 기반 이상기후 예측 데모</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --accent:#4fc3f7;
+    --muted:#9aa7b2;
+    --glass: rgba(255,255,255,0.03);
+    --glass-2: rgba(255,255,255,0.02);
+    font-family: 'Segoe UI', Roboto, 'Noto Sans KR', system-ui, -apple-system;
+  }
+
+  html,body{
+    height:100%;
+    margin:0;
+    background: linear-gradient(180deg,#071026 0%, #081226 60%);
+    color:#e6eef3;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  header{
+    padding:28px 32px;
+    display:flex;
+    align-items:center;
+    gap:18px;
+    border-bottom:1px solid rgba(255,255,255,0.03);
+    position:sticky;
+    top:0;
+    background: linear-gradient(180deg, rgba(4,10,18,0.6), rgba(4,10,18,0.4));
+    backdrop-filter: blur(6px);
+    z-index:10;
+  }
+  .logo{
+    width:56px;
+    height:56px;
+    background:linear-gradient(135deg,var(--accent),#2dd4bf);
+    border-radius:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#042028;
+    font-weight:700;
+    box-shadow:0 6px 20px rgba(31,41,55,0.6);
+  }
+  .title{
+    display:flex;
+    flex-direction:column;
+  }
+  .title h1{ margin:0; font-size:18px; }
+  .title p{ margin:0; font-size:12px; color:var(--muted); }
+
+  main{
+    max-width:1100px;
+    margin:28px auto;
+    padding:0 20px 80px;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 380px;
+    gap:20px;
+  }
+
+  /* 카드 */
+  .card{
+    background:linear-gradient(180deg,var(--card), #071226);
+    border-radius:12px;
+    padding:18px;
+    box-shadow: 0 6px 24px rgba(3,8,15,0.6);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  h2{ margin:0 0 10px 0; font-size:16px; }
+  p.small{ color:var(--muted); font-size:13px; margin:0 0 12px 0; }
+
+  /* Hero */
+  .hero{
+    display:flex;
+    gap:18px;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:18px;
+  }
+  .hero .intro{
+    max-width:68%;
+  }
+  .hero .intro h3{ margin:0 0 6px 0; font-size:20px; }
+  .hero .intro p{ margin:0; color:var(--muted) }
+  .hero .cta{
+    text-align:right;
+  }
+  .cta .btn{
+    background:var(--accent);
+    color:#042028;
+    padding:10px 14px;
+    border-radius:10px;
+    font-weight:700;
+    display:inline-block;
+    cursor:pointer;
+    text-decoration:none;
+  }
+
+  /* Form */
+  form.row{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  label{ font-size:13px; color:var(--muted); }
+  input[type="text"], select{
+    background:var(--glass);
+    border:1px solid rgba(255,255,255,0.03);
+    color:var(--muted);
+    padding:10px;
+    border-radius:8px;
+    outline:none;
+    min-width:0;
+  }
+  button.primary{
+    background:transparent;
+    border:1px solid var(--accent);
+    color:var(--accent);
+    padding:8px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:600;
+  }
+
+  /* charts */
+  .chart-wrap{ padding:6px 0; }
+  canvas{ width:100% !important; height:240px !important; }
+
+  /* risk indicator */
+  .risk{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    margin-top:10px;
+  }
+  .gauge{
+    width:120px;
+    height:120px;
+    border-radius:50%;
+    background: conic-gradient(#2dd4bf 0% , #4fc3f7 0% , rgba(255,255,255,0.04) 0%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    box-shadow: inset 0 -6px 18px rgba(0,0,0,0.4);
+  }
+  .gauge .num{ font-size:20px; font-weight:700; color:#042028; background:#e6eef3; padding:6px 10px; border-radius:8px; }
+
+  .risk .desc{ color:var(--muted); font-size:14px; }
+
+  footer{ margin-top:22px; color:var(--muted); font-size:13px; text-align:center; }
+
+  /* responsive */
+  @media (max-width:980px){
+    .grid{ grid-template-columns:1fr; }
+    .hero .intro{ max-width:100%; }
+  }
+
+  /* small note */
+  .note{ font-size:13px; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">AI</div>
+  <div class="title">
+    <h1>AI 기반 이상기후 예측 데모</h1>
+    <p>인공지능 전공 관점에서 만든 환경 예측 시연 페이지</p>
+  </div>
+</header>
+
+<main>
+  <div class="hero card">
+    <div class="intro">
+      <h3>AI가 알려주는 내 지역의 이상기후 위험도</h3>
+      <p>간단한 시계열 예측 시뮬레이션을 통해 과거 기후 패턴을 학습하고, 단기 이상기후 발생 가능성을 시각적으로 제시한다. (데모용)</p>
+    </div>
+    <div class="cta">
+      <div style="color:var(--muted); font-size:13px">제출용 수행 과제</div>
+      <a class="btn" href="#simulation">시뮬레이션 시작</a>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- left: main content -->
+    <section>
+      <div id="problem" class="card" style="margin-bottom:20px">
+        <h2>1) 문제의식</h2>
+        <p class="small">이상기후(극심한 폭염, 급작스러운 폭우·한파)는 농업 생산성 감소, 인명 피해, 인프라 파괴로 이어진다. 정확한 단기 예측은 피해 최소화와 정책 결정을 돕는다.</p>
+        <p>이 페이지는 AI 기술을 활용하여 이상기후 발생의 '위험도'를 지역 단위로 간단히 예측해보고, 시각적으로 결과를 제시하는 것을 목표로 한다. 실제 서비스라면 더 풍부한 기후 데이터(위성, 기상청, 해수면 정보 등)와 모델(딥러닝 LSTM/Transformer, 앙상블)을 결합해야 한다.</p>
+      </div>
+
+      <div id="simulation" class="card" style="margin-bottom:20px">
+        <h2>2) 핵심 아이디어 — 시뮬레이션</h2>
+        <p class="small">사용자가 지역(도/시 단위)을 선택하면, 과거 24개월(예시)의 온도/강수 시계열을 시뮬레이션으로 생성하고, 간단한 이동평균 기반 예측으로 향후 6개월의 이상지표를 도출한다. 위험도는 예측된 값이 지역 기준(평균+σ)을 얼마나 초과하는지로 계산한다.</p>
+
+        <form id="controls" class="row" onsubmit="return false;">
+          <label for="region">지역:</label>
+          <select id="region" aria-label="지역 선택">
+            <option value="seoul">서울</option>
+            <option value="busan">부산</option>
+            <option value="daegu">대구</option>
+            <option value="jeju">제주</option>
+            <option value="custom">사용자 입력</option>
+          </select>
+
+          <input type="text" id="region-custom" placeholder="예: 통영" style="display:none" />
+          <button class="primary" id="run">예측 실행</button>
+        </form>
+
+        <div class="chart-wrap card" style="padding:12px; margin-top:8px">
+          <h3 style="margin:0 0 8px 0; font-size:14px">온도(월평균) — 과거(24개월) & 예측(6개월)</h3>
+          <canvas id="tempChart"></canvas>
+        </div>
+
+        <div style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0; font-size:14px">이상기후 위험도</h3>
+          <div class="risk">
+            <div id="gauge" class="gauge">
+              <div class="num" id="gauge-num">--%</div>
+              <div style="font-size:12px; color:var(--muted); margin-top:6px">위험도</div>
+            </div>
+            <div class="desc">
+              <div id="risk-text" style="font-weight:700; font-size:15px">결과 없음</div>
+              <div class="note">위험도는 데모 알고리즘 기준으로 계산됨. 실제 정책/대피지시 판단에는 부적합.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note" style="margin-top:14px">
+          구현 한계: 실사용 수준의 정확도를 위해선 고해상도 관측자료와 정교한 모델(딥러닝, 기상물리 모델 캘리브레이션)이 필요하다.
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <h2>3) 구현 과정 및 기술적 설명</h2>
+        <p class="small">주요 기술 스택: HTML, CSS, JavaScript(ES6), Chart.js. 실제 모델을 교체할 수 있도록 데이터 입력/시각화 파이프라인을 분리해 작성했다.</p>
+        <ol style="color:var(--muted); padding-left:16px; margin-top:8px">
+          <li>지역 선택 → 과거 시계열(데모 데이터) 생성</li>
+          <li>이동평균 기반 예측(간단한 AR-like 접근)</li>
+          <li>예측값과 지역 통계(평균, 표준편차) 비교 → 위험도 산정</li>
+          <li>Chart.js로 시각화, 원형 게이지로 위험도 표시</li>
+        </ol>
+        <p style="margin-top:8px">직접 작성한 문구 예시:<br>
+        “AI는 과거의 기후 패턴을 학습하여 미래를 예측하는 도구다. 이 데모는 단기 이상기후 위험을 직관적으로 보여주기 위한 프로토타입이다.”</p>
+      </div>
+
+      <div class="card">
+        <h2>4) 성찰</h2>
+        <p class="small">이번 프로젝트로 AI 전공 기술(시계열 처리, 데이터 시각화, 사용자 인터랙션)이 환경 문제 대응에 직접 연결될 수 있음을 확인했다. 또한 모델의 한계와 데이터의 중요성을 체감했다. 앞으로는 더 실제적인 데이터와 고급 모델을 접목해 신뢰성 있는 예측 시스템을 만들어 보고 싶다.</p>
+      </div>
+    </section>
+
+    <!-- right: sidebar -->
+    <aside>
+      <div class="card" style="margin-bottom:16px">
+        <h2>간단 사용법</h2>
+        <ol style="color:var(--muted); padding-left:16px">
+          <li>지역을 선택 후 '예측 실행' 클릭</li>
+          <li>과거 24개월과 예측 6개월 그래프를 확인</li>
+          <li>게이지의 %가 높을수록 이상기후 위험이 큼</li>
+        </ol>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <h2>모델(데모) 설명</h2>
+        <p class="small">간단한 예측 공식:</p>
+        <p style="color:var(--muted)">예측 = 최근 3개월 이동평균 + 계절성항 + 랜덤 노이즈<br>
+        위험도 = (예측값 - 지역평균) / 지역표준편차 → 0~100%로 매핑</p>
+      </div>
+
+      <div class="card">
+        <h2>확장 아이디어</h2>
+        <ul style="color:var(--muted); padding-left:16px">
+          <li>위성·관측소 데이터 연동</li>
+          <li>LSTM / Transformer 기반 시계열 모델 교체</li>
+          <li>강수·바람·해수면 온도 같은 다변수 예측</li>
+          <li>지역별 맞춤 대비 행동(농업·재난대책) 제안</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    작성자: 김시윤 • 과목: 통합사회/AI 기반 환경 프로젝트 제출용 • 데모 페이지
+  </footer>
+</main>
+
+<script>
+/*
+  시뮬레이션 JS
+  - 과거 24개월 온도 데이터 생성 (기본 지역별 base temp + 계절성 + 랜덤)
+  - 단순 예측: 최근 이동평균 + 계절성 보정
+  - 위험도: 예측평균이 지역 평균보다 얼마나 높은지로 계산
+*/
+
+const regions = {
+  seoul: {base: 12.5, seasonAmp: 10, note: '서울(예시)'},
+  busan: {base: 15.0, seasonAmp: 8.5, note: '부산(예시)'},
+  daegu: {base: 14.0, seasonAmp: 11, note: '대구(예시)'},
+  jeju: {base: 16.5, seasonAmp: 7, note: '제주(예시)'},
+  custom: {base:13.0, seasonAmp:9, note:'사용자 입력 지역 (데모)'}
+};
+
+const runBtn = document.getElementById('run');
+const regionSel = document.getElementById('region');
+const regionCustom = document.getElementById('region-custom');
+const gaugeNum = document.getElementById('gauge-num');
+const riskText = document.getElementById('risk-text');
+
+regionSel.addEventListener('change', ()=>{
+  if(regionSel.value === 'custom'){
+    regionCustom.style.display = 'inline-block';
+  } else regionCustom.style.display = 'none';
+});
+
+runBtn.addEventListener('click', ()=> {
+  const regionKey = regionSel.value;
+  const regionName = regionKey === 'custom' ? (regionCustom.value || '사용자 지역') : regionKey;
+  const meta = regions[regionKey] || regions.custom;
+  const pastMonths = 24;
+  const predictMonths = 6;
+
+  // generate dates (월 단위 labels)
+  const labels = [];
+  const now = new Date();
+  for(let i = pastMonths-1; i>=0; i--){
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    labels.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+  }
+  // generate past temps with seasonality + trend + noise
+  const pastTemps = [];
+  for(let i=0;i<pastMonths;i++){
+    // seasonality using sin wave across 12 months
+    const monthIndex = (now.getMonth()-pastMonths+1 + i + 12*10) % 12; // 0..11
+    const season = Math.sin((monthIndex/12)*2*Math.PI); // -1..1
+    const temp = meta.base + meta.seasonAmp * season + (Math.random()*2-1)*1.4; // small noise
+    pastTemps.push(Number(temp.toFixed(2)));
+  }
+
+  // compute simple prediction: moving average + same-season adjustment
+  function movingAverage(arr, window){
+    const res=[];
+    for(let i=0;i<arr.length;i++){
+      const start = Math.max(0, i-window+1);
+      const slice = arr.slice(start, i+1);
+      const avg = slice.reduce((a,b)=>a+b,0)/slice.length;
+      res.push(avg);
+    }
+    return res;
+  }
+  const ma = movingAverage(pastTemps, 3);
+  // create predicted labels and predicted temps
+  const predictLabels = [];
+  const predictTemps = [];
+  for(let k=1;k<=predictMonths;k++){
+    const d = new Date(now.getFullYear(), now.getMonth()+k, 1);
+    predictLabels.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+    // seasonal factor based on calendar month
+    const monthIndex = d.getMonth();
+    const season = Math.sin((monthIndex/12)*2*Math.PI);
+    // base prediction: last MA + season adjustment + small trend
+    const lastMA = ma[ma.length-1];
+    const trend = (pastTemps[pastTemps.length-1] - pastTemps[0]) / pastTemps.length; // simple trend
+    const pred = lastMA + trend * k + meta.seasonAmp * (season * 0.15) + (Math.random()*2-1)*0.6;
+    predictTemps.push(Number(pred.toFixed(2)));
+  }
+
+  // full labels and temps for chart
+  const labelsFull = labels.concat(predictLabels);
+  const tempsFull = pastTemps.concat(predictTemps);
+
+  // calculate regional baseline stats (mean & std) from past data
+  function mean(arr){ return arr.reduce((a,b)=>a+b,0)/arr.length; }
+  function std(arr){
+    const m = mean(arr);
+    const variance = arr.reduce((s,v)=>s + (v-m)*(v-m), 0)/arr.length;
+    return Math.sqrt(variance);
+  }
+  const baselineMean = mean(pastTemps);
+  const baselineStd = std(pastTemps) || 0.1;
+
+  // compute risk score: how many std above baseline is predicted average (next 3 months)
+  const next3Avg = predictTemps.slice(0,3).reduce((a,b)=>a+b,0)/Math.min(3,predictTemps.length);
+  let z = (next3Avg - baselineMean) / baselineStd; // z-score
+  // map z to 0..100
+  let riskPct = Math.round((Math.tanh(z/1.5) + 1) / 2 * 100); // smooth mapping
+  if(riskPct < 0) riskPct = 0;
+  if(riskPct > 100) riskPct = 100;
+
+  // update gauge (conic gradient)
+  const gauge = document.getElementById('gauge');
+  const colorStop = Math.min(100, Math.max(0, riskPct));
+  gauge.style.background = `conic-gradient(#2dd4bf ${colorStop}%, #4fc3f7 ${colorStop}%, rgba(255,255,255,0.04) ${colorStop}% )`;
+  gaugeNum.textContent = riskPct + '%';
+
+  // textual risk
+  let riskLabel = '안전';
+  if(riskPct >= 75) riskLabel = '매우 높음';
+  else if(riskPct >= 50) riskLabel = '높음';
+  else if(riskPct >= 25) riskLabel = '주의';
+  riskText.textContent = `${regionName}의 단기 이상기후 위험도: ${riskLabel} (${riskPct}%)`;
+
+  // update chart
+  updateChart(labelsFull, tempsFull, labels.length);
+
+  // small console log for debug
+  console.log({region: regionName, baselineMean, baselineStd, next3Avg, z, riskPct});
+});
+
+// Chart.js setup
+let chart=null;
+function updateChart(labels, data, pastCount){
+  const ctx = document.getElementById('tempChart').getContext('2d');
+  if(chart) chart.destroy();
+
+  // color arrays so that past and predictive segments look different
+  const borderColors = data.map((v,i)=> i < pastCount ? 'rgba(79,195,247,0.95)' : 'rgba(45,212,191,0.95)');
+  const bg = data.map((v,i)=> i < pastCount ? 'rgba(79,195,247,0.08)' : 'rgba(45,212,191,0.06)');
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '월평균 기온(℃)',
+        data: data,
+        borderColor: borderColors,
+        backgroundColor: bg,
+        borderWidth:2,
+        tension:0.25,
+        pointRadius:2,
+        pointHoverRadius:4,
+        segment: {
+          borderDash: ctx => (ctx.p0DataIndex >= pastCount) ? [6,4] : []
+        }
+      }]
+    },
+    options: {
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          callbacks:{
+            label: (c) => `${c.dataset.label}: ${c.formattedValue}℃`
+          }
+        }
+      },
+      scales:{
+        x:{ ticks:{ color: '#9aa7b2', maxRotation:0, minRotation:0 } },
+        y:{ ticks:{ color: '#9aa7b2' }, title:{ display:true, text:'℃', color:'#9aa7b2' } }
+      }
+    }
+  });
+}
+
+// initialize with default
+document.getElementById('run').click();
+
+</script>
+</body>
+</html>
